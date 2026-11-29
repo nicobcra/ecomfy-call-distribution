@@ -1,4 +1,6 @@
 import cors from "@fastify/cors";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import Fastify from "fastify";
 import { Server } from "socket.io";
 import { getDashboard } from "./dashboard";
@@ -262,7 +264,18 @@ app.post("/demo/reset", async (_request, reply) => {
   return { ok: true };
 });
 
-app.listen({ port: 3000 }).then(() => {
+const PORT = Number(process.env.PORT ?? 3000);
+
+// El esquema es idempotente (IF NOT EXISTS): crear las tablas al arrancar
+// evita un paso manual de instalación.
+async function arrancar() {
+  await pool.query(readFileSync(join(__dirname, "../db/schema.sql"), "utf8"));
+  await app.listen({ port: PORT, host: "0.0.0.0" });
   startSweeper();
-  console.log("Servidor listo en http://localhost:3000");
+  console.log(`Servidor listo en http://localhost:${PORT}`);
+}
+
+arrancar().catch((error) => {
+  console.error("No se pudo arrancar el servidor:", error);
+  process.exit(1);
 });
