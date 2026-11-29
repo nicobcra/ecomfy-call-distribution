@@ -1,7 +1,14 @@
 import { pool } from "./db";
 
-export async function logEvent(callId: string, type: string, agentId?: number) {
-  await pool.query(
+type Db = { query: (text: string, params?: any[]) => Promise<any> };
+
+export async function logEvent(
+  callId: string,
+  type: string,
+  agentId?: number,
+  db: Db = pool
+) {
+  await db.query(
     "INSERT INTO call_events (call_id, agent_id, type) VALUES ($1, $2, $3)",
     [callId, agentId ?? null, type]
   );
@@ -65,7 +72,7 @@ export async function claimCall(callId: string, agentId: number) {
     );
     if (llamada.rows.length === 0) {
       await client.query("ROLLBACK");
-      await logEvent(callId, "claim_lost", agentId);
+      await logEvent(callId, "claim_lost", agentId, client);
       return { won: false, reason: "already_taken" };
     }
 
@@ -75,14 +82,11 @@ export async function claimCall(callId: string, agentId: number) {
     );
     if (agente.rows.length === 0) {
       await client.query("ROLLBACK");
-      await logEvent(callId, "claim_lost", agentId);
+      await logEvent(callId, "claim_lost", agentId, client);
       return { won: false, reason: "agent_not_available" };
     }
 
-    await client.query(
-      "INSERT INTO call_events (call_id, agent_id, type) VALUES ($1, $2, 'claim_won')",
-      [callId, agentId]
-    );
+    await logEvent(callId, "claim_won", agentId, client);
     await client.query("COMMIT");
     return { won: true, call: llamada.rows[0] };
   } catch (error) {
