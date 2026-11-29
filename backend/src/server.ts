@@ -1,5 +1,6 @@
 import Fastify from "fastify";
 import { pool } from "./db";
+import { distributeCall } from "./engine";
 
 const app = Fastify();
 
@@ -74,7 +75,12 @@ app.post("/calls", async (request, reply) => {
     return reply.code(200).send({ duplicate: true, call: existente.rows[0] });
   }
 
-  return reply.code(201).send({ duplicate: false, call: insertada.rows[0] });
+  const distribucion = await distributeCall(insertada.rows[0]);
+  return reply.code(201).send({
+    duplicate: false,
+    call: distribucion.call,
+    agents: distribucion.agents,
+  });
 });
 
 app.listen({ port: 3000 }).then(() => {
