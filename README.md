@@ -2,7 +2,7 @@
  
 MVP del Reto 2 de la prueba técnica Fullstack de Ecomfy. Recibe llamadas entrantes (simuladas, como las enviaría un proveedor telefónico), las ofrece a todos los agentes elegibles a la vez y garantiza que **solo uno** se quede con cada llamada, aunque varios acepten en el mismo instante. Un panel muestra todo en tiempo real.
  
-El Reto 1 (estrategia de contactabilidad de leads) está en [`docs/Reto1_Contactabilidad_Ecomfy.docx`](docs/Reto1_Contactabilidad_Ecomfy.docx).
+El Reto 1 (estrategia de contactabilidad de leads) está en [`docs/Reto1_Contactabilidad_Ecomfy.pdf`](docs/Reto1_Contactabilidad_Ecomfy.pdf).
  
 ## Qué está implementado y qué es propuesta
  
