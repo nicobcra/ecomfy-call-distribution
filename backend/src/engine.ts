@@ -8,6 +8,7 @@ export const QUEUE_TIMEOUT_SECONDS = Number(process.env.QUEUE_TIMEOUT_SECONDS ??
 
 // El motor avisa lo que pasa; quien quiera (Socket.IO) escucha.
 export const bus = new EventEmitter();
+bus.setMaxListeners(0);
 
 export async function logEvent(
   callId: string,
@@ -48,9 +49,11 @@ async function startRinging(call: { id: string }, agents: { id: number }[]) {
   );
   if (sonando.rows.length === 0) return null;
 
-  for (const agent of agents) {
-    await logEvent(call.id, "agent_notified", agent.id);
-  }
+  await pool.query(
+    `INSERT INTO call_events (call_id, agent_id, type)
+     SELECT $1::uuid, unnest($2::int[]), 'agent_notified'`,
+    [call.id, agents.map((agent) => agent.id)]
+  );
   for (const agent of agents) {
     bus.emit("agent:notify", { agentId: agent.id, call: sonando.rows[0] });
   }
@@ -175,6 +178,36 @@ export async function abandonCall(callId: string) {
   return { ok: true, call: r.rows[0] };
 }
 
+export async function receiveCall(input: {
+  provider_call_id: string;
+  from_number: string;
+  campaign: string;
+  vertical: string;
+}) {
+  const insertada = await pool.query(
+    `INSERT INTO calls (provider_call_id, from_number, campaign, vertical)
+     VALUES ($1, $2, $3, $4)
+     ON CONFLICT (provider_call_id) DO NOTHING
+     RETURNING *`,
+    [input.provider_call_id, input.from_number, input.campaign, input.vertical]
+  );
+
+  if (insertada.rows.length === 0) {
+    const existente = await pool.query(
+      "SELECT * FROM calls WHERE provider_call_id = $1",
+      [input.provider_call_id]
+    );
+    return { duplicate: true, call: existente.rows[0], agents: [] as any[] };
+  }
+
+  const distribucion = await distributeCall(insertada.rows[0]);
+  return {
+    duplicate: false,
+    call: distribucion.call,
+    agents: distribucion.agents as any[],
+  };
+}
+
 export async function sweep() {
   const expiradas = await pool.query(
     `UPDATE calls SET status = 'no_answer', ended_at = clock_timestamp()
@@ -219,34 +252,4 @@ export function startSweeper(intervalMs = 1000) {
     sweep().catch((error) => console.error("error en sweep:", error));
   }, intervalMs);
   return () => clearInterval(timer);
-}
-
-export async function receiveCall(input: {
-  provider_call_id: string;
-  from_number: string;
-  campaign: string;
-  vertical: string;
-}) {
-  const insertada = await pool.query(
-    `INSERT INTO calls (provider_call_id, from_number, campaign, vertical)
-     VALUES ($1, $2, $3, $4)
-     ON CONFLICT (provider_call_id) DO NOTHING
-     RETURNING *`,
-    [input.provider_call_id, input.from_number, input.campaign, input.vertical]
-  );
-
-  if (insertada.rows.length === 0) {
-    const existente = await pool.query(
-      "SELECT * FROM calls WHERE provider_call_id = $1",
-      [input.provider_call_id]
-    );
-    return { duplicate: true, call: existente.rows[0], agents: [] as any[] };
-  }
-
-  const distribucion = await distributeCall(insertada.rows[0]);
-  return {
-    duplicate: false,
-    call: distribucion.call,
-    agents: distribucion.agents as any[],
-  };
 }

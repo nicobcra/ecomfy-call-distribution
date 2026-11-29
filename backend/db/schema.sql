@@ -31,3 +31,6 @@ CREATE TABLE IF NOT EXISTS call_events (
   type       TEXT NOT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()
 );
+
+CREATE INDEX IF NOT EXISTS idx_call_events_call ON call_events (call_id, type, agent_id);
+CREATE INDEX IF NOT EXISTS idx_calls_status ON calls (status);
