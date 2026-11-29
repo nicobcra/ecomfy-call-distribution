@@ -2,6 +2,7 @@ import cors from "@fastify/cors";
 import Fastify from "fastify";
 import { Server } from "socket.io";
 import { getDashboard } from "./dashboard";
+import { QUEUE_TIMEOUT_SECONDS, RING_TIMEOUT_SECONDS } from "./engine";
 import { pool } from "./db";
 import {
   abandonCall,
@@ -226,8 +227,40 @@ app.post("/calls/:id/reject", async (request, reply) => {
   return { ok: true };
 });
 
+app.get("/calls/:id/events", async (request, reply) => {
+  const { id } = request.params as { id: string };
+  if (!/^[0-9a-f-]{36}$/i.test(id)) {
+    return reply.code(400).send({ error: "id inválido" });
+  }
+  const r = await pool.query(
+    `SELECT e.id, e.type, e.created_at, a.name AS agent_name
+     FROM call_events e
+     LEFT JOIN agents a ON a.id = e.agent_id
+     WHERE e.call_id = $1
+     ORDER BY e.created_at, e.id`,
+    [id]
+  );
+  return r.rows;
+});
+
 // --- Panel ---
-app.get("/dashboard", async () => getDashboard());
+app.get("/dashboard", async () => ({
+  ...(await getDashboard()),
+  config: {
+    ring_timeout_s: RING_TIMEOUT_SECONDS,
+    queue_timeout_s: QUEUE_TIMEOUT_SECONDS,
+  },
+}));
+
+// Solo para la demostración: deja la base vacía. Deshabilitado en producción.
+app.post("/demo/reset", async (_request, reply) => {
+  if (process.env.NODE_ENV === "production") {
+    return reply.code(403).send({ error: "no disponible en producción" });
+  }
+  await pool.query("TRUNCATE call_events, calls, agents RESTART IDENTITY CASCADE");
+  bus.emit("dashboard:refresh");
+  return { ok: true };
+});
 
 app.listen({ port: 3000 }).then(() => {
   startSweeper();

@@ -10,7 +10,9 @@ export async function getDashboard() {
         count(*) FILTER (WHERE status = 'no_answer')::int AS no_answer,
         count(*) FILTER (WHERE status = 'no_agents')::int AS no_agents,
         count(*) FILTER (WHERE status = 'abandoned')::int AS abandoned,
-        count(*) FILTER (WHERE status = 'queued')::int AS queued_now,
+        count(*) FILTER (WHERE status IN ('received', 'queued'))::int AS queued_now,
+        count(*) FILTER (WHERE status = 'ringing')::int AS ringing_now,
+        count(*) FILTER (WHERE status = 'assigned')::int AS in_call_now,
         round(avg((extract(epoch FROM (assigned_at - created_at)) * 1000)::double precision))::int AS avg_assignment_ms,
         round((percentile_cont(0.95) WITHIN GROUP (
           ORDER BY (extract(epoch FROM (assigned_at - created_at)) * 1000)::double precision
@@ -49,7 +51,7 @@ export async function getDashboard() {
   const llamadas = (
     await pool.query(`
       SELECT c.id, c.provider_call_id, c.campaign, c.vertical, c.status,
-             c.created_at, c.assigned_at, c.provider_connect_ms,
+             c.created_at, c.ringing_at, c.assigned_at, c.ended_at, c.provider_connect_ms,
              a.name AS agent_name,
              (extract(epoch FROM (c.assigned_at - c.created_at)) * 1000)::int AS time_to_assign_ms,
              (extract(epoch FROM (
