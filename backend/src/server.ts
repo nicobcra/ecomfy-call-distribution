@@ -26,6 +26,25 @@ app.post("/agents", async (request, reply) => {
   return reply.code(201).send(resultado.rows[0]);
 });
 
+app.patch("/agents/:id/status", async (request, reply) => {
+  const { id } = request.params as { id: string };
+  const { status } = request.body as { status?: string };
+
+  if (status !== "available" && status !== "offline") {
+    return reply.code(400).send({ error: "status debe ser available u offline" });
+  }
+
+  const resultado = await pool.query(
+    "UPDATE agents SET status = $1 WHERE id = $2 RETURNING *",
+    [status, id]
+  );
+
+  if (resultado.rows.length === 0) {
+    return reply.code(404).send({ error: "agente no encontrado" });
+  }
+  return resultado.rows[0];
+});
+
 app.listen({ port: 3000 }).then(() => {
   console.log("Servidor listo en http://localhost:3000");
 });
