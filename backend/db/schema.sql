@@ -34,3 +34,5 @@ CREATE TABLE IF NOT EXISTS call_events (
 
 CREATE INDEX IF NOT EXISTS idx_call_events_call ON call_events (call_id, type, agent_id);
 CREATE INDEX IF NOT EXISTS idx_calls_status ON calls (status);
+
+ALTER TABLE calls ADD COLUMN IF NOT EXISTS provider_connect_ms INTEGER;
