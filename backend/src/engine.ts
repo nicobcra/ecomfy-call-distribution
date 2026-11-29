@@ -220,3 +220,33 @@ export function startSweeper(intervalMs = 1000) {
   }, intervalMs);
   return () => clearInterval(timer);
 }
+
+export async function receiveCall(input: {
+  provider_call_id: string;
+  from_number: string;
+  campaign: string;
+  vertical: string;
+}) {
+  const insertada = await pool.query(
+    `INSERT INTO calls (provider_call_id, from_number, campaign, vertical)
+     VALUES ($1, $2, $3, $4)
+     ON CONFLICT (provider_call_id) DO NOTHING
+     RETURNING *`,
+    [input.provider_call_id, input.from_number, input.campaign, input.vertical]
+  );
+
+  if (insertada.rows.length === 0) {
+    const existente = await pool.query(
+      "SELECT * FROM calls WHERE provider_call_id = $1",
+      [input.provider_call_id]
+    );
+    return { duplicate: true, call: existente.rows[0], agents: [] as any[] };
+  }
+
+  const distribucion = await distributeCall(insertada.rows[0]);
+  return {
+    duplicate: false,
+    call: distribucion.call,
+    agents: distribucion.agents as any[],
+  };
+}
