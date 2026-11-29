@@ -45,3 +45,50 @@ export async function distributeCall(call: {
   }
   return { call: sonando.rows[0], agents };
 }
+
+export async function claimCall(callId: string, agentId: number) {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+
+    const llamada = await client.query(
+      `UPDATE calls
+       SET status = 'assigned', agent_id = $2, assigned_at = clock_timestamp()
+       WHERE id = $1
+         AND status = 'ringing'
+         AND EXISTS (
+           SELECT 1 FROM call_events
+           WHERE call_id = $1 AND agent_id = $2 AND type = 'agent_notified'
+         )
+       RETURNING *`,
+      [callId, agentId]
+    );
+    if (llamada.rows.length === 0) {
+      await client.query("ROLLBACK");
+      await logEvent(callId, "claim_lost", agentId);
+      return { won: false, reason: "already_taken" };
+    }
+
+    const agente = await client.query(
+      "UPDATE agents SET status = 'busy' WHERE id = $1 AND status = 'available' RETURNING *",
+      [agentId]
+    );
+    if (agente.rows.length === 0) {
+      await client.query("ROLLBACK");
+      await logEvent(callId, "claim_lost", agentId);
+      return { won: false, reason: "agent_not_available" };
+    }
+
+    await client.query(
+      "INSERT INTO call_events (call_id, agent_id, type) VALUES ($1, $2, 'claim_won')",
+      [callId, agentId]
+    );
+    await client.query("COMMIT");
+    return { won: true, call: llamada.rows[0] };
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+}

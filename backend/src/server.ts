@@ -1,6 +1,6 @@
 import Fastify from "fastify";
 import { pool } from "./db";
-import { distributeCall } from "./engine";
+import { distributeCall, claimCall } from "./engine";
 
 const app = Fastify();
 
@@ -81,6 +81,21 @@ app.post("/calls", async (request, reply) => {
     call: distribucion.call,
     agents: distribucion.agents,
   });
+});
+
+app.post("/calls/:id/claim", async (request, reply) => {
+  const { id } = request.params as { id: string };
+  const { agent_id } = request.body as { agent_id?: number };
+
+  if (!agent_id) {
+    return reply.code(400).send({ error: "agent_id es obligatorio" });
+  }
+
+  const resultado = await claimCall(id, agent_id);
+  if (!resultado.won) {
+    return reply.code(409).send(resultado);
+  }
+  return resultado;
 });
 
 app.listen({ port: 3000 }).then(() => {
