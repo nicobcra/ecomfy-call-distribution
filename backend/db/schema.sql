@@ -23,3 +23,11 @@ CREATE TABLE IF NOT EXISTS calls (
   assigned_at      TIMESTAMPTZ,
   ended_at         TIMESTAMPTZ
 );
+
+CREATE TABLE IF NOT EXISTS call_events (
+  id         BIGSERIAL PRIMARY KEY,
+  call_id    UUID NOT NULL REFERENCES calls(id),
+  agent_id   INTEGER REFERENCES agents(id),
+  type       TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()
+);
