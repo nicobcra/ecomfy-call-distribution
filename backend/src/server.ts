@@ -8,12 +8,15 @@ import {
   bus,
   claimCall,
   completeCall,
+  logEvent,
   receiveCall,
   startSweeper,
 } from "./engine";
-
 const app = Fastify();
-app.register(cors, { origin: true });
+app.register(cors, {
+  origin: true,
+  methods: ["GET", "POST", "PATCH", "OPTIONS"],
+});
 
 const io = new Server(app.server, {
   cors: { origin: true },
@@ -210,6 +213,17 @@ app.post("/calls/:id/hangup", async (request, reply) => {
   if (fin.ok) return { result: "completed", call: fin.call };
 
   return reply.code(409).send({ error: "la llamada ya terminó o no existe" });
+});
+
+app.post("/calls/:id/reject", async (request, reply) => {
+  const { id } = request.params as { id: string };
+  const { agent_id } = request.body as { agent_id?: number };
+
+  if (!agent_id) {
+    return reply.code(400).send({ error: "agent_id es obligatorio" });
+  }
+  await logEvent(id, "agent_rejected", agent_id);
+  return { ok: true };
 });
 
 // --- Panel ---
