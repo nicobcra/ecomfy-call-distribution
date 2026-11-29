@@ -45,6 +45,38 @@ app.patch("/agents/:id/status", async (request, reply) => {
   return resultado.rows[0];
 });
 
+app.post("/calls", async (request, reply) => {
+  const { provider_call_id, from_number, campaign, vertical } =
+    request.body as {
+      provider_call_id?: string;
+      from_number?: string;
+      campaign?: string;
+      vertical?: string;
+    };
+
+  if (!provider_call_id || !from_number || !campaign || !vertical) {
+    return reply.code(400).send({ error: "faltan datos de la llamada" });
+  }
+
+  const insertada = await pool.query(
+    `INSERT INTO calls (provider_call_id, from_number, campaign, vertical)
+     VALUES ($1, $2, $3, $4)
+     ON CONFLICT (provider_call_id) DO NOTHING
+     RETURNING *`,
+    [provider_call_id, from_number, campaign, vertical]
+  );
+
+  if (insertada.rows.length === 0) {
+    const existente = await pool.query(
+      "SELECT * FROM calls WHERE provider_call_id = $1",
+      [provider_call_id]
+    );
+    return reply.code(200).send({ duplicate: true, call: existente.rows[0] });
+  }
+
+  return reply.code(201).send({ duplicate: false, call: insertada.rows[0] });
+});
+
 app.listen({ port: 3000 }).then(() => {
   console.log("Servidor listo en http://localhost:3000");
 });
